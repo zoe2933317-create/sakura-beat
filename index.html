@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>サクラビート — 半圓節奏遊戲</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;900&family=Noto+Sans+TC:wght@400;700&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0d0818;
+      --panel: rgba(20, 12, 35, 0.9);
+      --text: #f5f0ff;
+      --muted: #9b8ab8;
+      --sakura: #ff8fab;
+      --sky: #7ec8e3;
+      --gold: #ffd166;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', 'M PLUS Rounded 1c', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 70% 50% at 50% 100%, rgba(255, 143, 171, 0.12), transparent),
+        radial-gradient(ellipse 50% 40% at 20% 20%, rgba(126, 200, 227, 0.1), transparent),
+        radial-gradient(ellipse 40% 30% at 80% 30%, rgba(255, 209, 102, 0.08), transparent);
+      pointer-events: none;
+    }
+
+    #app {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 600px;
+      padding: 16px;
+    }
+
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* ── Title ── */
+    .title-wrap { text-align: center; padding: 28px 0 20px; }
+
+    .logo {
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      font-size: clamp(1.8rem, 7vw, 2.8rem);
+      font-weight: 900;
+      background: linear-gradient(135deg, var(--sakura), #c77dff, var(--sky));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      filter: drop-shadow(0 0 18px rgba(255, 143, 171, 0.4));
+    }
+
+    .subtitle { color: var(--muted); font-size: 0.85rem; margin-top: 6px; letter-spacing: 0.15em; }
+
+    .song-list { display: flex; flex-direction: column; gap: 10px; margin: 24px 0; }
+
+    .song-card {
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 14px;
+      padding: 14px 18px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .song-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(255, 143, 171, 0.45);
+      box-shadow: 0 6px 28px rgba(255, 143, 171, 0.15);
+    }
+
+    .song-card.selected {
+      border-color: var(--sakura);
+      box-shadow: 0 0 24px rgba(255, 143, 171, 0.25);
+    }
+
+    .song-icon {
+      width: 46px; height: 46px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.3rem;
+      flex-shrink: 0;
+    }
+
+    .song-info { flex: 1; text-align: left; }
+    .song-name { font-weight: 700; font-size: 0.95rem; }
+    .song-artist { color: var(--sakura); font-size: 0.78rem; margin-top: 2px; }
+    .song-meta { color: var(--muted); font-size: 0.72rem; margin-top: 3px; }
+
+    .diff-badge {
+      font-size: 0.68rem;
+      padding: 3px 9px;
+      border-radius: 20px;
+      font-weight: 700;
+    }
+    .diff-easy   { background: rgba(126, 200, 227, 0.2); color: var(--sky); }
+    .diff-normal { background: rgba(255, 209, 102, 0.2); color: var(--gold); }
+    .diff-hard   { background: rgba(255, 143, 171, 0.25); color: var(--sakura); }
+
+    .btn-start {
+      width: 100%;
+      padding: 15px;
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 14px;
+      cursor: pointer;
+      background: linear-gradient(135deg, var(--sakura), #c77dff);
+      color: #fff;
+      letter-spacing: 0.08em;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .btn-start:hover { transform: scale(1.02); box-shadow: 0 8px 28px rgba(255, 143, 171, 0.35); }
+    .btn-start:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    .key-hint {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.72rem;
+      margin-top: 14px;
+      line-height: 1.9;
+    }
+    .key-hint kbd {
+      display: inline-block;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 5px;
+      padding: 1px 6px;
+      font-family: monospace;
+      color: var(--text);
+      margin: 0 1px;
+    }
+
+    /* ── HUD ── */
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 10px;
+      padding: 0 4px;
+    }
+
+    .hud-left .score-label, .hud-right .score-label {
+      font-size: 0.65rem; color: var(--muted); letter-spacing: 0.1em;
+    }
+    .score-value {
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      font-size: 1.5rem;
+      font-weight: 900;
+    }
+
+    .combo-value {
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      font-size: 2.2rem;
+      font-weight: 900;
+      color: var(--sakura);
+      text-shadow: 0 0 20px rgba(255, 143, 171, 0.6);
+      text-align: center;
+      line-height: 1;
+    }
+    .combo-label { font-size: 0.62rem; color: var(--muted); text-align: center; letter-spacing: 0.12em; }
+
+    .accuracy-value { font-family: 'M PLUS Rounded 1c', sans-serif; font-size: 1rem; font-weight: 700; text-align: right; }
+    .progress-bar-wrap {
+      width: 80px; height: 4px;
+      background: rgba(255,255,255,0.1);
+      border-radius: 2px;
+      margin-top: 5px;
+      margin-left: auto;
+      overflow: hidden;
+    }
+    .progress-bar { height: 100%; background: linear-gradient(90deg, var(--sakura), #c77dff); border-radius: 2px; transition: width 0.3s; }
+
+    /* ── Arc Stage ── */
+    .arc-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 0.95;
+      max-height: 520px;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: radial-gradient(ellipse 80% 70% at 50% 95%, rgba(255,143,171,0.08), rgba(5,3,12,0.95) 70%);
+      box-shadow: 0 0 50px rgba(0,0,0,0.5), inset 0 0 80px rgba(0,0,0,0.4);
+    }
+
+    #game-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    #pads-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .pad {
+      position: absolute;
+      width: 52px;
+      height: 52px;
+      margin-left: -26px;
+      margin-top: -26px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.25);
+      background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.2), rgba(0,0,0,0.5));
+      cursor: pointer;
+      pointer-events: all;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: rgba(255,255,255,0.5);
+      transition: transform 0.1s, box-shadow 0.1s, border-color 0.1s;
+      z-index: 5;
+    }
+
+    .pad::after {
+      content: '';
+      position: absolute;
+      inset: -6px;
+      border-radius: 50%;
+      border: 1px dashed rgba(255,255,255,0.08);
+      pointer-events: none;
+    }
+
+    .pad.hit {
+      transform: scale(1.18);
+      border-color: #fff;
+      box-shadow: 0 0 24px currentColor;
+      color: #fff;
+    }
+
+    #judgment {
+      position: absolute;
+      top: 38%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      font-size: 1.5rem;
+      font-weight: 900;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 20;
+      text-shadow: 0 0 20px currentColor;
+    }
+    #judgment.show { animation: judgePop 0.5s ease forwards; }
+    @keyframes judgePop {
+      0%   { opacity: 1; transform: translate(-50%, -50%) scale(0.6); }
+      30%  { opacity: 1; transform: translate(-50%, -65%) scale(1.2); }
+      100% { opacity: 0; transform: translate(-50%, -85%) scale(1); }
+    }
+    .judge-perfect { color: var(--gold); }
+    .judge-great   { color: #86efac; }
+    .judge-good    { color: var(--sky); }
+    .judge-miss    { color: #f87171; }
+
+    #countdown {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      font-size: 4.5rem;
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 0 40px rgba(255, 143, 171, 0.8);
+      z-index: 30;
+      background: rgba(0,0,0,0.55);
+    }
+
+    /* ── Result ── */
+    .result-wrap { text-align: center; padding: 20px 0; }
+    .result-title { font-size: 1.1rem; font-weight: 700; }
+    .result-artist { color: var(--sakura); font-size: 0.85rem; margin-top: 4px; }
+    .result-rank {
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      font-size: 5rem;
+      font-weight: 900;
+      line-height: 1;
+      margin: 14px 0;
+      background: linear-gradient(135deg, var(--gold), var(--sakura));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 20px 0;
+    }
+    .stat-box {
+      background: var(--panel);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .stat-label { font-size: 0.68rem; color: var(--muted); }
+    .stat-value { font-family: 'M PLUS Rounded 1c', sans-serif; font-size: 1.2rem; font-weight: 700; margin-top: 3px; }
+    .stat-perfect .stat-value { color: var(--gold); }
+    .stat-great   .stat-value { color: #86efac; }
+    .stat-good    .stat-value { color: var(--sky); }
+    .stat-miss    .stat-value { color: #f87171; }
+
+    .btn-retry, .btn-back {
+      width: 100%;
+      padding: 13px;
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 700;
+      border-radius: 12px;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    .btn-retry {
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.18);
+      color: var(--text);
+    }
+    .btn-retry:hover { background: rgba(255,255,255,0.06); }
+    .btn-back {
+      border: none;
+      background: linear-gradient(135deg, var(--sakura), #c77dff);
+      color: #fff;
+    }
+    .btn-back:hover { transform: scale(1.02); }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="title-screen" class="screen active">
+      <div class="title-wrap">
+        <div class="logo">サクラビート</div>
+        <div class="subtitle">半圓感應 · 日本流行樂節奏遊戲</div>
+      </div>
+      <div class="song-list" id="song-list"></div>
+      <button class="btn-start" id="btn-start" disabled>選擇曲目開始</button>
+      <div class="key-hint">
+        鍵位：<kbd>Q</kbd><kbd>W</kbd><kbd>E</kbd><kbd>R</kbd><kbd>T</kbd><kbd>Y</kbd><kbd>U</kbd><kbd>I</kbd><kbd>O</kbd><br>
+        由左至右對應半圓 9 個感應點，亦可直接點擊
+      </div>
+    </div>
+
+    <div id="game-screen" class="screen">
+      <div class="hud">
+        <div class="hud-left">
+          <div class="score-label">SCORE</div>
+          <div class="score-value" id="score-display">0</div>
+        </div>
+        <div class="hud-center">
+          <div class="combo-value" id="combo-display">0</div>
+          <div class="combo-label">COMBO</div>
+        </div>
+        <div class="hud-right">
+          <div class="score-label">ACCURACY</div>
+          <div class="accuracy-value" id="accuracy-display">100%</div>
+          <div class="progress-bar-wrap">
+            <div class="progress-bar" id="progress-bar" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+      <div class="arc-stage" id="arc-stage">
+        <canvas id="game-canvas"></canvas>
+        <div id="pads-layer"></div>
+        <div id="judgment"></div>
+        <div id="countdown" style="display:none"></div>
+      </div>
+    </div>
+
+    <div id="result-screen" class="screen">
+      <div class="result-wrap">
+        <div class="result-title" id="result-song-name"></div>
+        <div class="result-artist" id="result-artist"></div>
+        <div class="result-rank" id="result-rank">S</div>
+        <div class="stats-grid">
+          <div class="stat-box"><div class="stat-label">總分</div><div class="stat-value" id="r-score">0</div></div>
+          <div class="stat-box"><div class="stat-label">最高連擊</div><div class="stat-value" id="r-max-combo">0</div></div>
+          <div class="stat-box"><div class="stat-label">準確率</div><div class="stat-value" id="r-accuracy">0%</div></div>
+          <div class="stat-box"><div class="stat-label">評級</div><div class="stat-value" id="r-rank-text">S</div></div>
+          <div class="stat-box stat-perfect"><div class="stat-label">PERFECT</div><div class="stat-value" id="r-perfect">0</div></div>
+          <div class="stat-box stat-great"><div class="stat-label">GREAT</div><div class="stat-value" id="r-great">0</div></div>
+          <div class="stat-box stat-good"><div class="stat-label">GOOD</div><div class="stat-value" id="r-good">0</div></div>
+          <div class="stat-box stat-miss"><div class="stat-label">MISS</div><div class="stat-value" id="r-miss">0</div></div>
+        </div>
+        <button class="btn-retry" id="btn-retry">再玩一次</button>
+        <button class="btn-back" id="btn-back">返回選曲</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    const PAD_COUNT = 9;
+    const KEYS = ['q','w','e','r','t','y','u','i','o'];
+    const PAD_COLORS = [
+      '#ff8fab','#ff9ecd','#c77dff','#a78bfa',
+      '#7ec8e3','#6ee7d7','#86efac','#ffd166','#ffb347'
+    ];
+
+    const JUDGE = {
+      PERFECT: { window: 50,  score: 300, label: 'PERFECT', cls: 'judge-perfect' },
+      GREAT:   { window: 95,  score: 200, label: 'GREAT',   cls: 'judge-great'   },
+      GOOD:    { window: 145, score: 100, label: 'GOOD',    cls: 'judge-good'    },
+    };
+
+    const TRAVEL_MS    = 1400;
+    const COUNTDOWN_MS = 3000;
+    const LEAD_IN_MS   = 2000;
+
+    // ── J-Pop 風格曲目 ──────────────────────────────────────
+    const SONGS = [
+      {
+        id: 'sakura-memory',
+        name: '桜色メモリー',
+        nameZh: '櫻色記憶',
+        artist: '星野あかり',
+        bpm: 128,
+        diff: 'easy',
+        diffLabel: '簡單',
+        icon: '🌸',
+        color: '#ff8fab',
+        duration: 34,
+        style: 'idol',
+      },
+      {
+        id: 'tokyo-night',
+        name: '東京ナイトシティ',
+        nameZh: '東京夜之城',
+        artist: 'LUMINE☆',
+        bpm: 118,
+        diff: 'normal',
+        diffLabel: '普通',
+        icon: '🌃',
+        color: '#7ec8e3',
+        duration: 40,
+        style: 'citypop',
+      },
+      {
+        id: 'ryusei-girl',
+        name: '流星ガール',
+        nameZh: '流星女孩',
+        artist: 'NEON☆DREAM',
+        bpm: 168,
+        diff: 'hard',
+        diffLabel: '困難',
+        icon: '⭐',
+        color: '#ffd166',
+        duration: 42,
+        style: 'anime',
+      },
+    ];
+
+    // ── Arc geometry ─────────────────────────────────────────
+    const geom = { cx: 0, cy: 0, innerR: 0, outerR: 0, pads: [] };
+
+    function calcGeom(w, h) {
+      geom.cx = w / 2;
+      geom.cy = h * 0.88;
+      geom.innerR = Math.min(w, h) * 0.28;
+      geom.outerR = Math.min(w, h) * 0.46;
+      geom.pads = [];
+      for (let i = 0; i < PAD_COUNT; i++) {
+        const angle = Math.PI - (i / (PAD_COUNT - 1)) * Math.PI;
+        geom.pads.push({
+          index: i,
+          angle,
+          x: geom.cx + geom.innerR * Math.cos(angle),
+          y: geom.cy - geom.innerR * Math.sin(angle),
+        });
+      }
+    }
+
+    function padPos(index, radius) {
+      const p = geom.pads[index];
+      return {
+        x: geom.cx + radius * Math.cos(p.angle),
+        y: geom.cy - radius * Math.sin(p.angle),
+      };
+    }
+
+    // ── Chart generator (9 lanes, semi-circle) ───────────────
+    function generateChart(song) {
+      const beatMs = 60000 / song.bpm;
+      const notes = [];
+      const totalBeats = Math.floor(song.duration * song.bpm / 60);
+      const startTime = COUNTDOWN_MS + LEAD_IN_MS;
+      const rng = seededRandom(song.id.charCodeAt(0) * 997);
+
+      for (let b = 0; b < totalBeats; b++) {
+        const t = startTime + b * beatMs;
+        const beat = b % 4;
+
+        if (song.style === 'idol') {
+          if (beat === 0) notes.push({ time: t, lane: 4 });
+          if (beat === 2) notes.push({ time: t, lane: 4 });
+          if (b % 8 === 4) notes.push({ time: t, lane: 2 });
+          if (b % 8 === 6) notes.push({ time: t, lane: 6 });
+          if (b % 4 === 1) notes.push({ time: t + beatMs * 0.5, lane: (b % 3) * 2 });
+          if (b % 8 === 7) notes.push({ time: t + beatMs * 0.5, lane: 8 });
+        } else if (song.style === 'citypop') {
+          const sweep = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+          if (beat === 0 || beat === 2) {
+            notes.push({ time: t, lane: sweep[b % 9] });
+          }
+          if (b % 4 === 3) {
+            notes.push({ time: t + beatMs * 0.5, lane: sweep[(b * 2) % 9] });
+            notes.push({ time: t + beatMs * 0.75, lane: sweep[(b * 3 + 4) % 9] });
+          }
+        } else {
+          if (rng() < 0.7) notes.push({ time: t, lane: Math.floor(rng() * 9) });
+          if (b % 2 === 0 && rng() < 0.45) {
+            notes.push({ time: t + beatMs * 0.5, lane: Math.floor(rng() * 9) });
+          }
+          if (b % 8 === 0) {
+            for (let l = 0; l < 9; l += 2) {
+              notes.push({ time: t + l * beatMs * 0.08, lane: l });
+            }
+          }
+        }
+      }
+
+      notes.sort((a, b) => a.time - b.time);
+      const filtered = [];
+      for (const n of notes) {
+        const conflict = filtered.find(f => f.lane === n.lane && Math.abs(f.time - n.time) < 90);
+        if (!conflict) filtered.push({ ...n, hit: false, missed: false });
+      }
+      return filtered;
+    }
+
+    function seededRandom(seed) {
+      let s = seed;
+      return () => {
+        s = (s * 16807 + 0) % 2147483647;
+        return (s - 1) / 2147483646;
+      };
+    }
+
+    // ── J-Pop Audio Engine ───────────────────────────────────
+    class JPopAudio {
+      constructor() {
+        this.ctx = null;
+        this.master = null;
+        this.startTime = 0;
+      }
+
+      init() {
+        if (this.ctx) return;
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.48;
+        this.master.connect(this.ctx.destination);
+      }
+
+      resume() {
+        if (this.ctx?.state === 'suspended') this.ctx.resume();
+      }
+
+      tone(freq, dur, type, gain, startAt, detune = 0) {
+        const t = this.ctx.currentTime + startAt;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        osc.detune.value = detune;
+        g.gain.setValueAtTime(gain, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(g);
+        g.connect(this.master);
+        osc.start(t);
+        osc.stop(t + dur + 0.05);
+      }
+
+      chord(freqs, dur, startAt, gain = 0.06) {
+        freqs.forEach((f, i) => this.tone(f, dur, 'sine', gain, startAt, i * 3));
+      }
+
+      kick(t) {
+        const now = this.ctx.currentTime + t;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(45, now + 0.12);
+        g.gain.setValueAtTime(0.75, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.connect(g);
+        g.connect(this.master);
+        osc.start(now);
+        osc.stop(now + 0.3);
+      }
+
+      clap(t) {
+        const now = this.ctx.currentTime + t;
+        const len = this.ctx.sampleRate * 0.08;
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const g = this.ctx.createGain();
+        const f = this.ctx.createBiquadFilter();
+        f.type = 'bandpass';
+        f.frequency.value = 1800;
+        g.gain.setValueAtTime(0.35, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        src.connect(f);
+        f.connect(g);
+        g.connect(this.master);
+        src.start(now);
+      }
+
+      hihat(t, vol = 0.1) {
+        const now = this.ctx.currentTime + t;
+        const len = this.ctx.sampleRate * 0.04;
+        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const g = this.ctx.createGain();
+        const f = this.ctx.createBiquadFilter();
+        f.type = 'highpass';
+        f.frequency.value = 8000;
+        g.gain.setValueAtTime(vol, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+        src.connect(f);
+        f.connect(g);
+        g.connect(this.master);
+        src.start(now);
+      }
+
+      playHit(lane) {
+        const scale = [523.25, 587.33, 659.25, 698.46, 783.99, 880, 987.77, 1046.5, 1174.66];
+        this.tone(scale[lane], 0.12, 'triangle', 0.22, 0);
+      }
+
+      playMiss() {
+        this.tone(146.83, 0.18, 'sawtooth', 0.12, 0);
+      }
+
+      startMusic(song) {
+        this.startTime = this.ctx.currentTime;
+        const beatSec = 60 / song.bpm;
+        const totalBeats = Math.floor(song.duration * song.bpm / 60);
+        const off = (COUNTDOWN_MS + LEAD_IN_MS) / 1000;
+
+        const progressions = {
+          idol:    [[261.63,329.63,392], [349.23,440,523.25], [392,493.88,587.33], [329.63,415.3,493.88]],
+          citypop: [[293.66,369.99,440], [329.63,415.3,493.88], [261.63,329.63,392], [220,277.18,329.63]],
+          anime:   [[329.63,415.3,493.88], [392,493.88,587.33], [440,554.37,659.25], [349.23,440,523.25]],
+        };
+        const melodies = {
+          idol:    [523,0,587,659,587,523,494,0, 523,659,784,659,587,523,494,523],
+          citypop: [440,494,523,587,523,494,440,392, 440,523,587,659,587,523,440,392],
+          anime:   [659,698,784,880,784,698,659,587, 784,880,988,1047,988,880,784,659],
+        };
+        const prog = progressions[song.style];
+        const mel = melodies[song.style];
+
+        for (let b = 0; b < totalBeats; b++) {
+          const t = off + b * beatSec;
+          const beat = b % 4;
+
+          this.kick(t);
+          if (beat === 1 || beat === 3) this.clap(t);
+          this.hihat(t, 0.07);
+          if (song.style !== 'citypop') this.hihat(t + beatSec * 0.5, 0.05);
+
+          if (beat === 0) {
+            this.chord(prog[Math.floor(b / 4) % prog.length], beatSec * 3.5, t, 0.055);
+          }
+
+          const mf = mel[b % mel.length];
+          if (mf > 0) {
+            this.tone(mf, beatSec * 0.35, 'triangle', 0.11, t);
+            if (song.style === 'idol') this.tone(mf * 2, beatSec * 0.2, 'sine', 0.04, t + beatSec * 0.05);
+          }
+
+          if (song.style === 'anime' && b % 2 === 0) {
+            const arp = [659, 784, 880, 784];
+            this.tone(arp[b % 4], beatSec * 0.15, 'square', 0.04, t + beatSec * 0.5);
+          }
+        }
+      }
+
+      getElapsed() {
+        return (this.ctx.currentTime - this.startTime) * 1000;
+      }
+    }
+
+    // ── Canvas renderer ──────────────────────────────────────
+    class Renderer {
+      constructor(canvas) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.particles = [];
+      }
+
+      resize() {
+        const rect = this.canvas.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        this.canvas.width = rect.width * dpr;
+        this.canvas.height = rect.height * dpr;
+        this.canvas.style.width = rect.width + 'px';
+        this.canvas.style.height = rect.height + 'px';
+        this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        calcGeom(rect.width, rect.height);
+      }
+
+      drawBackground() {
+        const { ctx } = this;
+        const w = this.canvas.width / (window.devicePixelRatio || 1);
+        const h = this.canvas.height / (window.devicePixelRatio || 1);
+
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < PAD_COUNT; i++) {
+          const inner = padPos(i, geom.innerR);
+          const outer = padPos(i, geom.outerR);
+          ctx.beginPath();
+          ctx.moveTo(inner.x, inner.y);
+          ctx.lineTo(outer.x, outer.y);
+          ctx.stroke();
+        }
+
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(255, 143, 171, 0.15)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < PAD_COUNT; i++) {
+          const p = padPos(i, geom.innerR);
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < PAD_COUNT; i++) {
+          const p = padPos(i, geom.outerR);
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
+      }
+
+      drawNote(note, elapsed) {
+        const timeLeft = note.time - elapsed;
+        const progress = 1 - timeLeft / TRAVEL_MS;
+        if (progress < 0 || progress > 1.05) return;
+
+        const r = geom.outerR - progress * (geom.outerR - geom.innerR);
+        const pos = padPos(note.lane, r);
+        const size = 10 + (1 - Math.abs(progress - 1)) * 6;
+        const color = PAD_COLORS[note.lane];
+        const { ctx } = this;
+
+        ctx.save();
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, size, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.beginPath();
+        ctx.arc(pos.x - size * 0.25, pos.y - size * 0.25, size * 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      burst(x, y, color) {
+        for (let i = 0; i < 14; i++) {
+          const angle = (Math.PI * 2 * i) / 14 + Math.random() * 0.4;
+          this.particles.push({
+            x, y,
+            vx: Math.cos(angle) * (2 + Math.random() * 3),
+            vy: Math.sin(angle) * (2 + Math.random() * 3),
+            life: 1,
+            color,
+            size: 3 + Math.random() * 3,
+          });
+        }
+      }
+
+      updateParticles() {
+        const { ctx } = this;
+        this.particles = this.particles.filter(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.life -= 0.045;
+          if (p.life <= 0) return false;
+          ctx.globalAlpha = p.life;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+          ctx.fill();
+          return true;
+        });
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // ── Game state ───────────────────────────────────────────
+    const audio = new JPopAudio();
+    let selectedSong = null;
+    let chart = [];
+    let running = false;
+    let rafId = null;
+
+    const state = { score: 0, combo: 0, maxCombo: 0, perfect: 0, great: 0, good: 0, miss: 0, totalNotes: 0 };
+
+    const $ = id => document.getElementById(id);
+    const screens = { title: $('title-screen'), game: $('game-screen'), result: $('result-screen') };
+    const canvas = $('game-canvas');
+    const renderer = new Renderer(canvas);
+
+    function showScreen(name) {
+      Object.values(screens).forEach(s => s.classList.remove('active'));
+      screens[name].classList.add('active');
+      if (name === 'game') {
+        renderer.resize();
+        buildPads();
+      }
+    }
+
+    function buildPads() {
+      const layer = $('pads-layer');
+      layer.innerHTML = '';
+      geom.pads.forEach((p, i) => {
+        const pad = document.createElement('div');
+        pad.className = 'pad';
+        pad.dataset.lane = i;
+        pad.style.left = p.x + 'px';
+        pad.style.top = p.y + 'px';
+        pad.style.color = PAD_COLORS[i];
+        pad.style.borderColor = PAD_COLORS[i] + '88';
+        pad.textContent = KEYS[i].toUpperCase();
+        pad.addEventListener('mousedown', () => handleInput(i));
+        pad.addEventListener('touchstart', e => { e.preventDefault(); handleInput(i); }, { passive: false });
+        layer.appendChild(pad);
+      });
+    }
+
+    function buildSongList() {
+      const list = $('song-list');
+      list.innerHTML = '';
+      SONGS.forEach(song => {
+        const card = document.createElement('div');
+        card.className = 'song-card';
+        card.innerHTML = `
+          <div class="song-icon" style="background:${song.color}22;color:${song.color}">${song.icon}</div>
+          <div class="song-info">
+            <div class="song-name">${song.name} <span style="color:var(--muted);font-weight:400;font-size:0.8rem">${song.nameZh}</span></div>
+            <div class="song-artist">${song.artist}</div>
+            <div class="song-meta">J-Pop · ${song.bpm} BPM · ${song.duration}s · 9鍵半圓</div>
+          </div>
+          <span class="diff-badge diff-${song.diff}">${song.diffLabel}</span>
+        `;
+        card.addEventListener('click', () => {
+          selectedSong = song;
+          document.querySelectorAll('.song-card').forEach(c => c.classList.remove('selected'));
+          card.classList.add('selected');
+          $('btn-start').disabled = false;
+          $('btn-start').textContent = `開始 — ${song.name}`;
+        });
+        list.appendChild(card);
+      });
+    }
+
+    function updateHUD() {
+      $('score-display').textContent = state.score.toLocaleString();
+      $('combo-display').textContent = state.combo;
+      const hit = state.perfect + state.great + state.good;
+      $('accuracy-display').textContent = (state.totalNotes > 0 ? Math.round(hit / state.totalNotes * 100) : 100) + '%';
+      const total = selectedSong.duration * 1000 + COUNTDOWN_MS + LEAD_IN_MS;
+      $('progress-bar').style.width = Math.min(100, audio.getElapsed() / total * 100) + '%';
+    }
+
+    function showJudgment(type) {
+      const el = $('judgment');
+      const info = type === 'MISS' ? { label: 'MISS', cls: 'judge-miss' } : JUDGE[type];
+      el.textContent = info.label;
+      el.className = info.cls;
+      el.classList.remove('show');
+      void el.offsetWidth;
+      el.classList.add('show');
+    }
+
+    function flashPad(lane) {
+      const pad = document.querySelector(`.pad[data-lane="${lane}"]`);
+      if (!pad) return;
+      pad.classList.add('hit');
+      setTimeout(() => pad.classList.remove('hit'), 130);
+    }
+
+    function judgeNote(lane) {
+      const elapsed = audio.getElapsed();
+      const candidates = chart.filter(n =>
+        n.lane === lane && !n.hit && !n.missed && Math.abs(n.time - elapsed) <= JUDGE.GOOD.window
+      );
+      if (!candidates.length) return null;
+
+      candidates.sort((a, b) => Math.abs(a.time - elapsed) - Math.abs(b.time - elapsed));
+      const note = candidates[0];
+      const diff = Math.abs(note.time - elapsed);
+
+      let type;
+      if (diff <= JUDGE.PERFECT.window) type = 'PERFECT';
+      else if (diff <= JUDGE.GREAT.window) type = 'GREAT';
+      else if (diff <= JUDGE.GOOD.window) type = 'GOOD';
+      else return null;
+
+      note.hit = true;
+      state.combo++;
+      state.maxCombo = Math.max(state.maxCombo, state.combo);
+      state.score += JUDGE[type].score + Math.min(state.combo, 50);
+      state[type.toLowerCase()]++;
+
+      audio.playHit(lane);
+      flashPad(lane);
+      showJudgment(type);
+      const pos = padPos(lane, geom.innerR);
+      renderer.burst(pos.x, pos.y, PAD_COLORS[lane]);
+      updateHUD();
+      return type;
+    }
+
+    function registerMiss(note) {
+      if (note.missed || note.hit) return;
+      note.missed = true;
+      state.combo = 0;
+      state.miss++;
+      showJudgment('MISS');
+      audio.playMiss();
+      updateHUD();
+    }
+
+    function checkAutoMiss(elapsed) {
+      chart.forEach(n => {
+        if (!n.hit && !n.missed && elapsed > n.time + JUDGE.GOOD.window) registerMiss(n);
+      });
+    }
+
+    function handleInput(lane) {
+      if (!running) return;
+      if (!judgeNote(lane)) flashPad(lane);
+    }
+
+    document.addEventListener('keydown', e => {
+      const idx = KEYS.indexOf(e.key.toLowerCase());
+      if (idx !== -1) { e.preventDefault(); handleInput(idx); }
+    });
+
+    function gameLoop() {
+      if (!running) return;
+      const elapsed = audio.getElapsed();
+
+      renderer.drawBackground();
+      chart.forEach(n => {
+        if (!n.hit && !n.missed) renderer.drawNote(n, elapsed);
+      });
+      renderer.updateParticles();
+      checkAutoMiss(elapsed);
+      updateHUD();
+
+      if (elapsed >= selectedSong.duration * 1000 + COUNTDOWN_MS + LEAD_IN_MS + 1500) {
+        endGame();
+        return;
+      }
+      rafId = requestAnimationFrame(gameLoop);
+    }
+
+    function runCountdown() {
+      return new Promise(resolve => {
+        const el = $('countdown');
+        el.style.display = 'flex';
+        const labels = ['3', '2', '1', 'スタート!'];
+        let i = 0;
+        el.textContent = labels[0];
+        const iv = setInterval(() => {
+          i++;
+          if (i < labels.length) el.textContent = labels[i];
+          else { clearInterval(iv); el.style.display = 'none'; resolve(); }
+        }, 750);
+      });
+    }
+
+    async function startGame() {
+      if (!selectedSong) return;
+      audio.init();
+      audio.resume();
+
+      chart = generateChart(selectedSong);
+      Object.assign(state, { score: 0, combo: 0, maxCombo: 0, perfect: 0, great: 0, good: 0, miss: 0, totalNotes: chart.length });
+      renderer.particles = [];
+
+      showScreen('game');
+      updateHUD();
+      await runCountdown();
+
+      audio.startMusic(selectedSong);
+      running = true;
+      gameLoop();
+    }
+
+    function calcRank() {
+      const hit = state.perfect + state.great + state.good;
+      const acc = state.totalNotes > 0 ? hit / state.totalNotes : 0;
+      if (acc >= 0.95 && state.miss === 0) return 'S';
+      if (acc >= 0.90) return 'A';
+      if (acc >= 0.80) return 'B';
+      if (acc >= 0.65) return 'C';
+      return 'D';
+    }
+
+    function endGame() {
+      running = false;
+      cancelAnimationFrame(rafId);
+      const rank = calcRank();
+      const hit = state.perfect + state.great + state.good;
+      $('result-song-name').textContent = selectedSong.name;
+      $('result-artist').textContent = selectedSong.artist;
+      $('result-rank').textContent = rank;
+      $('r-score').textContent = state.score.toLocaleString();
+      $('r-max-combo').textContent = state.maxCombo;
+      $('r-accuracy').textContent = (state.totalNotes > 0 ? Math.round(hit / state.totalNotes * 100) : 0) + '%';
+      $('r-rank-text').textContent = rank;
+      $('r-perfect').textContent = state.perfect;
+      $('r-great').textContent = state.great;
+      $('r-good').textContent = state.good;
+      $('r-miss').textContent = state.miss;
+      showScreen('result');
+    }
+
+    $('btn-start').addEventListener('click', startGame);
+    $('btn-retry').addEventListener('click', startGame);
+    $('btn-back').addEventListener('click', () => showScreen('title'));
+    window.addEventListener('resize', () => { if (screens.game.classList.contains('active')) { renderer.resize(); buildPads(); } });
+
+    buildSongList();
+  })();
+  </script>
+</body>
+</html>
